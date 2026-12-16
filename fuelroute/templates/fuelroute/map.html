@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if plan %}{{ plan.start.name }} to {{ plan.finish.name }}{% else %}Route not available{% endif %} | Fuel Route</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root { --ink: #1f2933; --muted: #5f6b7a; --line: #e2e6ea; --route: #2563eb; --fuel: #b45309; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .panel { flex: 0 0 360px; overflow-y: auto; padding: 20px; border-right: 1px solid var(--line); }
+    #map { flex: 1; min-height: 0; }
+    /* Type scale: 12px details, 15px body, 19px headings and figures, 24px for the total */
+    h1 { margin: 0 0 16px; font-size: 19px; line-height: 1.3; }
+    h1 span { display: block; }
+    h1 .to { color: var(--muted); font-size: 12px; font-weight: 400; }
+    h2 { margin: 24px 0 8px; color: var(--muted); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+    .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; }
+    .summary div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+    .summary dt { color: var(--muted); font-size: 12px; }
+    .summary dd { margin: 2px 0 0; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .summary .total { grid-column: 1 / -1; border-color: var(--fuel); }
+    .summary .total dd { color: var(--fuel); font-size: 24px; }
+    .stops { margin: 0; padding: 0; list-style: none; }
+    .stops button {
+      display: flex; gap: 12px; width: 100%; padding: 10px 0; border: 0; border-top: 1px solid var(--line);
+      background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
+    .stops button:hover strong, .stops button:focus-visible strong { text-decoration: underline; }
+    .stops small { display: block; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .badge {
+      flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; background: var(--fuel); color: #fff;
+      font-size: 12px; font-weight: 600; line-height: 26px; text-align: center;
+    }
+    .leaflet-marker-icon.badge { border: 2px solid #fff; line-height: 22px; box-shadow: 0 1px 4px rgb(0 0 0 / 40%); }
+    .errors { margin: 0; padding-left: 18px; }
+    @media (max-width: 760px) {
+      body { flex-direction: column; }
+      .panel { flex: 0 0 auto; max-height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <aside class="panel">
+    {% if plan %}
+      <h1>
+        <span>{{ plan.start.name }}</span>
+        <span class="to">to</span>
+        <span>{{ plan.finish.name }}</span>
+      </h1>
+      <dl class="summary">
+        <div class="total"><dt>Total fuel cost</dt><dd>${{ plan.total_cost|floatformat:"2g" }}</dd></div>
+        <div><dt>Distance</dt><dd>{{ plan.distance_miles|floatformat:"0g" }} mi</dd></div>
+        <div><dt>Fuel needed</dt><dd>{{ plan.total_gallons|floatformat:"1g" }} gal</dd></div>
+        <div><dt>Driving time</dt><dd>{{ plan.duration_hours|floatformat:1 }} h</dd></div>
+        <div><dt>Fuel stops</dt><dd>{{ plan.fuel_stops|length }}</dd></div>
+      </dl>
+      <h2>Where to fuel up</h2>
+      <ol class="stops">
+        {% for stop in plan.fuel_stops %}
+          <li>
+            <button type="button" data-stop="{{ forloop.counter0 }}">
+              <span class="badge">{{ forloop.counter }}</span>
+              <span>
+                <strong>{{ stop.station.name }}</strong>
+                <small>{{ stop.station.city }}, {{ stop.station.state }} &middot; mile {{ stop.mile_marker|floatformat:"0g" }}</small>
+                <small>{{ stop.gallons|floatformat:1 }} gal at ${{ stop.station.retail_price|floatformat:3 }} = ${{ stop.cost|floatformat:2 }}</small>
+              </span>
+            </button>
+          </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <h1>Route not available</h1>
+      <ul class="errors" id="errors"></ul>
+    {% endif %}
+  </aside>
+  <main id="map"></main>
+
+  {{ plan|json_script:"plan" }}
+  {{ error|json_script:"error" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    const plan = JSON.parse(document.getElementById("plan").textContent);
+    const error = JSON.parse(document.getElementById("error").textContent);
+
+    const map = L.map("map");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' +
+        ' | Routing by <a href="https://project-osrm.org/">OSRM</a>',
+    }).addTo(map);
+
+    function decodePolyline(encoded) {
+      const points = [];
+      let index = 0, latitude = 0, longitude = 0;
+      const nextDelta = () => {
+        let shift = 0, result = 0, byte;
+        do {
+          byte = encoded.charCodeAt(index++) - 63;
+          result |= (byte & 0x1f) << shift;
+          shift += 5;
+        } while (byte >= 0x20);
+        return result & 1 ? ~(result >> 1) : result >> 1;
+      };
+      while (index < encoded.length) {
+        latitude += nextDelta();
+        longitude += nextDelta();
+        points.push([latitude / 1e5, longitude / 1e5]);
+      }
+      return points;
+    }
+
+    // Popups are built from text nodes, so names are never interpreted as HTML
+    function popup(title, lines) {
+      const node = document.createElement("div");
+      const heading = document.createElement("strong");
+      heading.textContent = title;
+      node.append(heading, ...lines.flatMap((line) => [document.createElement("br"), line]));
+      return node;
+    }
+
+    function endpoint(location, label, color) {
+      L.circleMarker([location.latitude, location.longitude], {
+        radius: 8, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1,
+      }).addTo(map).bindPopup(popup(label, [location.name]));
+    }
+
+    if (plan) {
+      // The map opens on the route itself, so no tiles are loaded for a view that is never shown
+      const route = L.polyline(decodePolyline(plan.polyline), { color: "#2563eb", weight: 4, opacity: 0.85 });
+      map.fitBounds(route.getBounds(), { padding: [30, 30] });
+      route.addTo(map);
+      endpoint(plan.start, "Start", "#15803d");
+      endpoint(plan.finish, "Finish", "#b91c1c");
+
+      const markers = plan.fuel_stops.map((stop, index) => {
+        const station = stop.station;
+        const icon = L.divIcon({ className: "badge", html: String(index + 1), iconSize: [26, 26] });
+        return L.marker([station.latitude, station.longitude], { icon }).addTo(map).bindPopup(
+          popup(station.name, [
+            station.address,
+            `${station.city}, ${station.state}`,
+            `${stop.gallons.toFixed(1)} gal at $${station.retail_price.toFixed(3)} = $${stop.cost.toFixed(2)}`,
+          ])
+        );
+      });
+      document.querySelectorAll("[data-stop]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const marker = markers[button.dataset.stop];
+          map.flyTo(marker.getLatLng(), 10);
+          marker.openPopup();
+        });
+      });
+    } else {
+      map.setView([39.5, -98.35], 4);
+      // Errors are either a single message or a list of messages per field
+      const messages = typeof error === "string"
+        ? [error]
+        : Object.entries(error).map(([field, detail]) => `${field}: ${[].concat(detail).join(" ")}`);
+      document.getElementById("errors").append(...messages.map((message) => {
+        const item = document.createElement("li");
+        item.textContent = message;
+        return item;
+      }));
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+# Django #
+*.log
+logs
+*.pot
+*.pyc
+__pycache__
+*.sqlite3
+*.sqlite3-journal
+media
+
+# PyCharm
+.idea/
+
+# Python #
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+*.egg-info/
+
+# pyenv
+.python-version
+
+# Environments
+*.env
+.venv
+
+# Visual Studio Code #
+.vscode
+.history
+
+# Misc
+tmp/
+.cache/
+dist/
+build/
+.DS_Store
+
+# Tooling
+.pytest_cache
+.ruff_cache
+.impeccable/
+
+# Coverage
+.coverage
+coverage.*
+htmlcov

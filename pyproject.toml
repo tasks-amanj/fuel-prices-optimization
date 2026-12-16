@@ -1,0 +1,36 @@
+[project]
+name = "fuelroute"
+version = "1.0.0"
+description = "Route planner API that finds the cheapest places to fuel up along a road trip in the USA"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=6.1,<6.2",
+    "djangorestframework>=3.18,<3.19",
+    "requests>=2",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "Q", "A", "I", "B", "S", "UP", "SIM", "RUF", "T"]
+ignore = ["E501", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S106", "S311"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "backend.settings"
+python_files = "tests.py test_*.py *_tests.py"
+
+[dependency-groups]
+dev = [
+    "pytest-django>=4.11",
+    "ruff>=0.15",
+]
