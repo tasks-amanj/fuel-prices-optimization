@@ -89,12 +89,16 @@ every fuel stop and a summary of the costs. Every JSON response links to it in `
 
 ### Errors
 
-| Status | When                                                                                               |
-|--------|----------------------------------------------------------------------------------------------------|
-| `400`  | A location is missing or cannot be found in the USA, or both locations are the same.               |
-| `404`  | No road connects the two locations.                                                                |
-| `422`  | The vehicle would run dry: the price list has no station within range of some point of the route.  |
-| `503`  | The routing or geocoding service cannot be reached.                                                |
+A trip that cannot be planned is answered with `400` and the messages for what is wrong with it, such as
+`{"finish": ["This field is required."]}`.
+
+| Status | Messages for      | When                                                                                    |
+|--------|-------------------|-----------------------------------------------------------------------------------------|
+| `400`  | `start`, `finish` | The location is missing or cannot be found in the USA, or both are the same.            |
+| `400`  | `route`           | No road connects the two locations, or the vehicle would run dry: the price list has no station within range of some point of the route. |
+| `503`  | `detail`          | The routing or geocoding service cannot be reached.                                     |
+
+The map answers with the same status and shows the messages on the page.
 
 ## How it works
 
@@ -112,9 +116,11 @@ every fuel stop and a summary of the costs. Every JSON response links to it in `
    A $5 penalty per stop keeps the plan from pulling over to save a few cents.
 5. **Plans are cached**, so repeating a request makes no external call at all.
 
-The penalty is the reason "optimal" here is not the absolute minimum. From New York to Los Angeles the cheapest
-plan possible costs $856.40 but needs 16 stops. The plan returned costs $868.34 (1.4% more) with 7 stops. Over six
-long routes it stayed within 1.4% of that minimum. Setting `STOP_PENALTY` to `0` removes the penalty.
+"Optimal" here means cost effective, not the absolute minimum, for two reasons: cheap fuel is never carried past
+the next stop, and the penalty gives up a few dollars for fewer stops. From New York to Los Angeles the lowest cost
+any plan could reach is $856.40, which takes 16 stops. The plan returned costs $868.33 (1.4% more) with 7 stops,
+and over six long routes it stayed within 1.4% of that minimum. Setting `STOP_PENALTY` to `0` removes the penalty:
+the same trip then costs $865.44 with 11 stops.
 
 ## Assumptions
 
@@ -126,7 +132,7 @@ long routes it stayed within 1.4% of that minimum. Setting `STOP_PENALTY` to `0`
 - A station listed several times in the price list gets the average of its prices. The 112 Canadian stations are
   left out.
 - The price list only has 8 stations in California, all in the desert of its south-east corner. Routes that stay
-  on the West Coast for more than 500 miles therefore cannot be planned and answer `422`.
+  on the West Coast for more than 500 miles therefore cannot be planned and answer `400`.
 
 ## Performance
 
@@ -169,9 +175,10 @@ backend/                  Django project (settings, URLs)
 fuelroute/
   models.py               City and FuelStation, both built on an abstract GeoModel
   fields.py               LocationField, which turns the text of a request into coordinates
-  serializers.py          Request validation and the response format
-  views.py                The JSON and the map views, sharing one mixin
-  planner.py              Finds the stations along a route and chooses the stops
+  serializers.py          Request validation, its errors and the response format
+  views.py                The JSON and the map views, which only call the serializers
+  renderers.py            Draws the plan, or the errors of a request, on the map page
+  planner.py              Finds the stations along a route, chooses the stops and caches the plan
   settings.py             Defaults of the FUELROUTE setting
   management/             CSV import commands, sharing one base command
   utils/geometry.py       Polyline decoding and the grid of mile markers

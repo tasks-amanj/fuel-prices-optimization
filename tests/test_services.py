@@ -2,7 +2,6 @@ from unittest.mock import Mock
 
 import pytest
 import requests
-from rest_framework.exceptions import NotFound
 
 from fuelroute.utils import services
 from fuelroute.utils.geometry import Location
@@ -41,8 +40,7 @@ class TestFetchRoute:
     @pytest.mark.parametrize("code", ["NoRoute", "NoSegment"])
     def test_no_route(self, mock_session, code):
         mock_session({"code": code, "message": "Impossible route between points"}, status_code=400)
-        with pytest.raises(NotFound, match="No drivable route found"):
-            routing.fetch_route(START, FINISH)
+        assert routing.fetch_route(START, FINISH) is None
 
     @pytest.mark.parametrize(
         "response",

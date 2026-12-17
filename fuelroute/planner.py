@@ -2,21 +2,20 @@ from dataclasses import dataclass
 from math import inf
 from typing import NamedTuple
 
-from rest_framework import status
-from rest_framework.exceptions import APIException
+from django.core.cache import cache
 
 from fuelroute.models import FuelStation
 from fuelroute.settings import route_setting
+from fuelroute.utils import generate_key
 from fuelroute.utils.geometry import Location, RouteLine, decode_polyline
 from fuelroute.utils.services import routing
 
+NO_ROUTE = "No drivable route found between the given locations."
+OUT_OF_RANGE = "No fuel station is listed within the vehicle's range after mile {mile:.0f} of this route."
 
-class InfeasibleRoute(APIException):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
-    default_detail = "No fuel station is listed within the vehicle's range after mile {mile} of this route."
 
-    def __init__(self, mile: float = 0):
-        super().__init__(self.default_detail.format(mile=round(mile)))
+class PlanningError(Exception):
+    """Raised with the reason why a route cannot be planned."""
 
 
 class Candidate(NamedTuple):
@@ -73,7 +72,7 @@ def select_stops(candidates: list[Candidate], distance: float) -> list[tuple[Can
     max_range, mpg = route_setting.VEHICLE_RANGE, route_setting.VEHICLE_MPG
     penalty, reserve = route_setting.STOP_PENALTY, route_setting.RESERVE_RANGE
     if not candidates or candidates[0].mile > max_range:
-        raise InfeasibleRoute()
+        raise PlanningError(OUT_OF_RANGE.format(mile=0))
 
     # The tank starts empty, so the trip begins at a station within reach of the reserve, or else the nearest one.
     # These are treated as being at mile 0, so that they also pay for the few miles driven to reach them.
@@ -99,7 +98,8 @@ def select_stops(candidates: list[Candidate], distance: float) -> list[tuple[Can
             best_cost, last_stop = costs[index] + rate * final_leg, index
     if last_stop is None:
         # Report the last station that can be reached, which is where the vehicle would run dry
-        raise InfeasibleRoute(max(stop.mile for stop, cost in zip(candidates, costs, strict=True) if cost < inf))
+        reached = max(stop.mile for stop, cost in zip(candidates, costs, strict=True) if cost < inf)
+        raise PlanningError(OUT_OF_RANGE.format(mile=reached))
 
     path = []
     while last_stop is not None:
@@ -110,9 +110,11 @@ def select_stops(candidates: list[Candidate], distance: float) -> list[tuple[Can
     return [(candidates[index], target - positions[index]) for index, target in zip(path, targets, strict=True)]
 
 
-def plan_route(start: Location, finish: Location) -> RoutePlan:
+def build_plan(start: Location, finish: Location) -> RoutePlan:
     """Plan the drive between two locations along with the cheapest places to fuel up on the way."""
     route = routing.fetch_route(start, finish)
+    if route is None:
+        raise PlanningError(NO_ROUTE)
     line = RouteLine(decode_polyline(route.polyline), route.distance, route_setting.STATION_SEARCH_RADIUS)
     purchases = select_stops(find_candidates(line), route.distance)
 
@@ -136,3 +138,9 @@ def plan_route(start: Location, finish: Location) -> RoutePlan:
         polyline=route.polyline,
         fuel_stops=fuel_stops,
     )
+
+
+def plan_route(start: Location, finish: Location) -> RoutePlan:
+    """Plan a route once. Roads and prices rarely change, so every request between the same two locations reuses it."""
+    cache_key = generate_key("PLAN", f"{start}:{finish}")
+    return cache.get_or_set(cache_key, lambda: build_plan(start, finish), route_setting.ROUTE_CACHE_TIMEOUT)

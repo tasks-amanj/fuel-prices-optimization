@@ -652,7 +652,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Responds with 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Responds with 400\", () => pm.response.to.have.status(400));",
                   "",
                   "pm.test(\"Explains what went wrong\", () => {",
                   "    pm.expect(JSON.stringify(pm.response.json().route)).to.include(\"No drivable route found\");",
@@ -687,11 +687,11 @@
                 }
               ]
             },
-            "description": "Returned with status `404` when no road connects the two locations, e.g. Hawaii and the mainland."
+            "description": "Returned with status `400` when no road connects the two locations, e.g. Hawaii and the mainland.\n\nThe message is listed under `route`, as it is about the two locations together and not about one of them."
           },
           "response": [
             {
-              "name": "404 Not Found",
+              "name": "400 Bad Request",
               "originalRequest": {
                 "method": "GET",
                 "header": [],
@@ -719,8 +719,8 @@
                   ]
                 }
               },
-              "status": "Not Found",
-              "code": 404,
+              "status": "Bad Request",
+              "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
                 {
@@ -729,7 +729,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"route\": \"No drivable route found between the given locations.\"\n}"
+              "body": "{\n  \"route\": [\n    \"No drivable route found between the given locations.\"\n  ]\n}"
             }
           ]
         },
@@ -741,10 +741,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Responds with 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Responds with 400\", () => pm.response.to.have.status(400));",
                   "",
                   "pm.test(\"Explains what went wrong\", () => {",
-                  "    pm.expect(JSON.stringify(pm.response.json().detail)).to.include(\"No fuel station is listed\");",
+                  "    pm.expect(JSON.stringify(pm.response.json().route)).to.include(\"No fuel station is listed\");",
                   "});"
                 ]
               }
@@ -776,11 +776,11 @@
                 }
               ]
             },
-            "description": "Returned with status `422` when the vehicle would run out of fuel, because the price list has no station within 500 miles of some point of the route. The message tells after which mile.\n\nThe price list only has 8 stations in California, all in the desert of its south-east corner, so this mostly affects routes that stay on the West Coast."
+            "description": "Returned with status `400` when the vehicle would run out of fuel, because the price list has no station within 500 miles of some point of the route. The message tells after which mile.\n\nThe price list only has 8 stations in California, all in the desert of its south-east corner, so this mostly affects routes that stay on the West Coast."
           },
           "response": [
             {
-              "name": "422 Unprocessable Entity",
+              "name": "400 Bad Request",
               "originalRequest": {
                 "method": "GET",
                 "header": [],
@@ -808,8 +808,8 @@
                   ]
                 }
               },
-              "status": "Unprocessable Entity",
-              "code": 422,
+              "status": "Bad Request",
+              "code": 400,
               "_postman_previewlanguage": "json",
               "header": [
                 {
@@ -818,7 +818,7 @@
                 }
               ],
               "cookie": [],
-              "body": "{\n  \"detail\": \"No fuel station is listed within the vehicle's range after mile 0 of this route.\"\n}"
+              "body": "{\n  \"route\": [\n    \"No fuel station is listed within the vehicle's range after mile 0 of this route.\"\n  ]\n}"
             }
           ]
         }

@@ -116,13 +116,23 @@ class TestRoutePlanView(BaseRouteTestCase):
         assert response.json() == errors
         self.fetch_route.assert_not_called()
 
-    def test_infeasible_route(self):
+    def test_map_url_only_passes_on_the_locations(self):
+        response = self.client.get(self.url, {**self.query, "format": "json"})
+        assert response.json()["map_url"].endswith("/api/v1/route/map?start=Start+City%2C+TX&finish=Finish+City%2C+OK")
+
+    def test_no_drivable_route(self):
+        self.fetch_route.return_value = None
+        response = self.client.get(self.url, self.query)
+        assert response.status_code == 400
+        assert response.json() == {"route": ["No drivable route found between the given locations."]}
+
+    def test_no_station_within_range(self):
         self.cheap.delete()
         self.costly.delete()
         response = self.client.get(self.url, self.query)
-        assert response.status_code == 422
+        assert response.status_code == 400
         assert response.json() == {
-            "detail": "No fuel station is listed within the vehicle's range after mile 10 of this route."
+            "route": ["No fuel station is listed within the vehicle's range after mile 10 of this route."]
         }
 
     def test_routing_service_unavailable(self):
@@ -155,14 +165,22 @@ class TestRouteMapView(BaseRouteTestCase):
 
     def test_map_draws_the_same_plan_as_the_api(self):
         plan = self.client.get("/api/v1/route", self.query).json()
-        plan.pop("map_url")
         response = self.client.get(self.url, self.query)
         assert self.get_embedded_json(response, "plan") == plan
         assert self.get_embedded_json(response, "error") is None
 
-    def test_map_reports_errors(self):
+    def test_map_reports_validation_errors(self):
         response = self.client.get(self.url, {"start": "Start City, TX"})
         assert response.status_code == 400
         assert response["Content-Type"].startswith("text/html")
         assert self.get_embedded_json(response, "plan") is None
         assert self.get_embedded_json(response, "error") == {"finish": ["This field is required."]}
+
+    def test_map_reports_service_errors(self):
+        self.fetch_route.side_effect = ServiceUnavailable()
+        response = self.client.get(self.url, self.query)
+        assert response.status_code == 503
+        assert response["Content-Type"].startswith("text/html")
+        assert self.get_embedded_json(response, "error") == {
+            "detail": "An external service is unavailable. Please try again later."
+        }

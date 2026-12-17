@@ -159,10 +159,11 @@
       });
     } else {
       map.setView([39.5, -98.35], 4);
-      // Errors are either a single message or a list of messages per field
-      const messages = typeof error === "string"
-        ? [error]
-        : Object.entries(error).map(([field, detail]) => `${field}: ${[].concat(detail).join(" ")}`);
+      // Messages are listed per field, apart from an error about the request as a whole, held in `detail`
+      const messages = Object.entries(error).map(([field, detail]) => {
+        const message = [].concat(detail).join(" ");
+        return field === "detail" ? message : `${field}: ${message}`;
+      });
       document.getElementById("errors").append(...messages.map((message) => {
         const item = document.createElement("li");
         item.textContent = message;

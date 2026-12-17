@@ -1,6 +1,6 @@
 import pytest
 
-from fuelroute.planner import Candidate, InfeasibleRoute, select_stops
+from fuelroute.planner import Candidate, PlanningError, select_stops
 
 
 def make_candidates(*stations: tuple[float, float]) -> list[Candidate]:
@@ -66,6 +66,6 @@ class TestSelectStops:
             ([(0, 3.0), (300, 3.0)], 900, 300),  # Finish is out of reach
         ],
     )
-    def test_infeasible_route(self, stations, distance, mile):
-        with pytest.raises(InfeasibleRoute, match=f"after mile {mile} of this route"):
+    def test_no_station_within_range(self, stations, distance, mile):
+        with pytest.raises(PlanningError, match=f"after mile {mile} of this route"):
             select_stops(make_candidates(*stations), distance=distance)
