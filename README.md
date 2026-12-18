@@ -104,7 +104,9 @@ The map answers with the same status and shows the messages on the page.
 
 1. **Locations are resolved without an API call.** `City, ST` is looked up in a local table of 29,541 US cities,
    ignoring case, punctuation and abbreviations (`St. Louis, MO`, `ft worth tx`). Coordinates are used as they
-   are. Only other inputs, such as street addresses, are sent to a geocoder, once each.
+   are. Only other inputs, such as street addresses, are sent to a geocoder, once each. A city given without its
+   state (`New York`) is only geocoded to find that state and is then taken from the same table, so it is the
+   same place, with the same plan, as `New York, NY`.
 2. **The route comes from a single call** to the free [OSRM](https://project-osrm.org/) API, which returns the
    distance, the driving time and the full geometry of the road.
 3. **Stations along the route are found locally.** The price list has no coordinates, so every station is placed
@@ -144,11 +146,11 @@ Measured on a laptop with the development server.
 | New route, work done locally  | 30 to 80 ms, the latter for a coast to coast route                      |
 | New route, in total           | typically 0.5 to 2 s, nearly all of it waiting for the public OSRM server |
 
-| Input                         | External calls                                                          |
-|-------------------------------|-------------------------------------------------------------------------|
-| Two cities or two coordinates | 1 (routing)                                                             |
-| Two addresses                 | 3 at most (routing and one geocoding call per address, the first time)  |
-| A route planned before        | 0                                                                       |
+| Input                                    | External calls                                                          |
+|------------------------------------------|-------------------------------------------------------------------------|
+| Two cities as `City, ST`, or coordinates | 1 (routing)                                                             |
+| Two addresses, or cities without a state | 3 at most (routing and one geocoding call per location, the first time) |
+| A route planned before                   | 0                                                                       |
 
 The public OSRM server is a shared demo without any guarantee. `ROUTING_URL` can point to any other OSRM instance.
 

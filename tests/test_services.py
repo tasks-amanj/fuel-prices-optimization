@@ -61,16 +61,29 @@ class TestFetchRoute:
 
 class TestGeocode:
     def test_place_is_searched_within_the_usa(self, mock_session):
-        get = mock_session([{"display_name": "Saint Louis, Missouri, United States", "lat": "38.62", "lon": "-90.19"}])
-        location = geocoding.geocode("St. Louis")
-        assert location == Location("Saint Louis, Missouri, United States", 38.62, -90.19)
+        result = {
+            "display_name": "Saint Louis, Missouri, United States",
+            "lat": "38.62",
+            "lon": "-90.19",
+            "address": {"city": "Saint Louis", "state": "Missouri", "ISO3166-2-lvl4": "US-MO"},
+        }
+        get = mock_session([result])
+        location = Location("Saint Louis, Missouri, United States", 38.62, -90.19)
+        assert geocoding.geocode("St. Louis") == geocoding.Place(location, "MO")
         assert get.call_args.args == ("https://nominatim.openstreetmap.org/search",)
         assert get.call_args.kwargs["params"] == {
             "q": "St. Louis",
             "countrycodes": "us",
             "format": "jsonv2",
             "limit": 1,
+            "addressdetails": 1,
         }
+
+    def test_place_outside_the_states(self, mock_session):
+        address = {"country": "United States", "country_code": "us"}
+        result = {"display_name": "Kingman Reef, United States", "lat": "6.39", "lon": "-162.41", "address": address}
+        mock_session([result])
+        assert geocoding.geocode("Kingman Reef").state == ""
 
     def test_results_are_cached(self, mock_session):
         get = mock_session([])

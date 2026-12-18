@@ -31,9 +31,18 @@ class LocationField(serializers.CharField):
             return Location(f"{latitude},{longitude}", latitude, longitude)
 
         # Cities are looked up locally, so that most requests need no geocoding call at all
-        if (match := CITY_STATE_REGEX.fullmatch(value)) and (city := City.objects.lookup(*match.groups())):
-            return Location(str(city), city.latitude, city.longitude)
+        if (match := CITY_STATE_REGEX.fullmatch(value)) and (city := self.find_city(*match.groups())):
+            return city
 
-        if location := geocoding.geocode(value):
-            return location
+        if place := geocoding.geocode(value):
+            # A city given without its state is taken from the local table too, once the geocoder has found its
+            # state, so that `New York` and `New York, NY` are the same place
+            return self.find_city(value, place.state) or place.location
         self.fail("not_found", input=value)
+
+    @staticmethod
+    def find_city(name: str, state: str) -> Location | None:
+        """Find a city in the local table by its name and two-letter state code."""
+        if city := City.objects.lookup(name, state):
+            return Location(str(city), city.latitude, city.longitude)
+        return None

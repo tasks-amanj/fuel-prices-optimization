@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from fuelroute.utils.geometry import Location
 from fuelroute.utils.services import ServiceUnavailable, geocoding
+from fuelroute.utils.services.geocoding import Place
 from tests.helpers import point_at
 
 
@@ -85,12 +86,26 @@ class TestRoutePlanView(BaseRouteTestCase):
         self.geocoder.assert_not_called()
 
     def test_other_locations_are_geocoded_once(self):
-        self.geocoder.return_value = Location("Somewhere, Texas, United States", *point_at(0))
+        self.geocoder.return_value = Place(Location("Somewhere, Texas, United States", *point_at(0)), "TX")
         query = {**self.query, "start": "somewhere in texas"}
         for _ in range(2):
             response = self.client.get(self.url, query)
             assert response.json()["start"]["name"] == "Somewhere, Texas, United States"
         self.geocoder.assert_called_once_with("somewhere in texas")
+
+    def test_city_without_its_state_is_the_same_place(self):
+        # The geocoder puts the city a few miles away from where the local table has it
+        self.geocoder.return_value = Place(Location("Start City, Texas, United States", *point_at(5)), "TX")
+        response = self.client.get(self.url, {**self.query, "start": "start city"})
+        assert response.json()["start"] == {"name": "Start City, TX", "latitude": 35.0, "longitude": -100.0}
+        # The plan is shared with the request that gives the state
+        assert self.client.get(self.url, self.query).json()["fuel_stops"] == response.json()["fuel_stops"]
+        self.fetch_route.assert_called_once()
+
+    def test_city_of_the_same_name_in_another_state(self):
+        self.geocoder.return_value = Place(Location("Start City, Kansas, United States", *point_at(5)), "KS")
+        response = self.client.get(self.url, {**self.query, "start": "start city"})
+        assert response.json()["start"]["name"] == "Start City, Kansas, United States"
 
     @pytest.mark.parametrize(
         "query, errors",

@@ -371,7 +371,7 @@
                 }
               ]
             },
-            "description": "Anything that is not a `City, ST` pair or coordinates is searched with the geocoding API, limited to the USA. This covers street addresses, landmarks and cities given without a state.\n\nThis is the most expensive request: one geocoding call for each location and one routing call. Geocoding results are cached, so an address is only ever searched once."
+            "description": "Anything that is not a `City, ST` pair or coordinates is searched with the geocoding API, limited to the USA. This covers street addresses, landmarks and cities given without a state.\n\nA city given without a state is only searched to find its state, and is then taken from the local city list: `Chicago` is the same place, and gives the same plan, as `Chicago, IL`.\n\nThis is the most expensive request: one geocoding call for each location and one routing call. Geocoding results are cached, so an address is only ever searched once."
           },
           "response": [
             {
