@@ -177,6 +177,8 @@ class TestRouteMapView(BaseRouteTestCase):
         assert "Cheap Stop" in content
         assert "Costly Stop" not in content
         assert "$165.00" in content
+        # The tile server only answers requests that carry a referrer
+        assert 'referrerPolicy: "strict-origin-when-cross-origin"' in content
 
     def test_map_draws_the_same_plan_as_the_api(self):
         plan = self.client.get("/api/v1/route", self.query).json()

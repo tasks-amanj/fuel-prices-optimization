@@ -91,6 +91,9 @@
     const map = L.map("map");
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
+      // OpenStreetMap blocks tile requests that carry no referrer, which Django withholds from other sites by
+      // default. Only the address of this site is sent, never the route being viewed
+      referrerPolicy: "strict-origin-when-cross-origin",
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' +
         ' | Routing by <a href="https://project-osrm.org/">OSRM</a>',
